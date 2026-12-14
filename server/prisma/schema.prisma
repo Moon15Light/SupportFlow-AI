@@ -1,0 +1,161 @@
+// SupportFlow AI — Prisma schema (MongoDB)
+// Docs: https://www.prisma.io/docs/orm/overview/databases/mongodb
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  AGENT
+}
+
+enum Category {
+  Billing
+  Technical
+  Account
+  Delivery
+  General
+}
+
+enum Sentiment {
+  Positive
+  Neutral
+  Negative
+}
+
+enum Priority {
+  Low
+  Medium
+  High
+}
+
+enum TicketStatus {
+  Open
+  InProgress
+  Pending
+  Resolved
+  Closed
+}
+
+enum AiStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+enum SenderType {
+  CUSTOMER
+  AGENT
+  AI
+  SYSTEM
+}
+
+model User {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(AGENT)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  assignedTickets Ticket[]        @relation("AssignedTickets")
+  createdTickets  Ticket[]        @relation("CreatedTickets")
+  messages        TicketMessage[]
+  activities      ActivityLog[]
+
+  @@index([role])
+}
+
+model Ticket {
+  id                  String       @id @default(auto()) @map("_id") @db.ObjectId
+  ticketNumber        Int          @unique
+  subject             String
+  customerName        String
+  customerEmail       String
+  description         String
+  category            Category     @default(General)
+  sentiment           Sentiment    @default(Neutral)
+  priority            Priority     @default(Medium)
+  status              TicketStatus @default(Open)
+
+  // AI analysis metadata
+  aiReason            String?
+  aiSuggestedReply    String?
+  aiAnalysisStatus    AiStatus     @default(PENDING)
+  aiAnalyzedAt        DateTime?
+  aiReplyGeneratedAt  DateTime?
+
+  // Distinguishes AI values from manual overrides
+  priorityOverridden  Boolean      @default(false)
+  priorityOverriddenBy String?     @db.ObjectId
+  categoryOverridden  Boolean      @default(false)
+  sentimentOverridden Boolean      @default(false)
+
+  // Reply workflow — AI replies are NEVER sent automatically
+  replyApprovedAt     DateTime?
+
+  assignedTo   String?  @db.ObjectId
+  assignedToUser User?  @relation("AssignedTickets", fields: [assignedTo], references: [id])
+  createdBy    String   @db.ObjectId
+  createdByUser User   @relation("CreatedTickets", fields: [createdBy], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages   TicketMessage[]
+  activities ActivityLog[]
+
+  @@index([status])
+  @@index([priority])
+  @@index([category])
+  @@index([assignedTo])
+  @@index([createdAt])
+  @@index([createdBy])
+}
+
+model TicketMessage {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  ticketId     String     @db.ObjectId
+  senderId     String?    @db.ObjectId
+  senderType   SenderType
+  message      String
+  isAiGenerated Boolean   @default(false)
+  isApproved   Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+
+  ticket Ticket  @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sender User?   @relation(fields: [senderId], references: [id])
+
+  @@index([ticketId])
+  @@index([createdAt])
+}
+
+model ActivityLog {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  ticketId  String?  @db.ObjectId
+  userId    String?  @db.ObjectId
+  action    String
+  details   String?
+  createdAt DateTime @default(now())
+
+  ticket Ticket? @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  user   User?   @relation(fields: [userId], references: [id])
+
+  @@index([ticketId])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+/// Atomic counters (used to generate human-friendly ticket numbers SF-1001, SF-1002 …)
+model Counter {
+  id    String @id @default(auto()) @map("_id") @db.ObjectId
+  key   String @unique
+  value Int    @default(1000)
+}

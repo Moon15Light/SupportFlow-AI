@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Environment variables (keep real secrets out of Git)
+.env
+.env.*
+!.env.example
+
+# Build outputs
+dist/
+Client/dist/
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
